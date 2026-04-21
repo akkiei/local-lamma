@@ -1,0 +1,52 @@
+import { StyleSheet } from "react-native";
+
+export const styles = StyleSheet.create({
+  container: { flex: 1, paddingHorizontal: 16 },
+  header: { paddingTop: 16, paddingBottom: 24, paddingHorizontal: 8 },
+  appName: { fontFamily: "Inter_900Black", fontSize: 22, letterSpacing: -0.5 },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 6,
+  },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  statusText: { fontFamily: "Inter_400Regular", fontSize: 12 },
+  nav: { gap: 4 },
+  navItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  navItemActive: {
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  navLabel: { fontFamily: "Inter_500Medium", fontSize: 14 },
+  navLabelActive: { fontFamily: "Inter_600SemiBold" },
+  bottom: { paddingTop: 12, gap: 4, borderTopWidth: 1 },
+  userRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { fontFamily: "Inter_700Bold", fontSize: 15 },
+  userName: { fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  userEmail: { fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 1 },
+  userInfo: { flex: 1 },
+});

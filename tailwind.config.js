@@ -1,0 +1,58 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: ["./app/**/*.{js,jsx,ts,tsx}", "./components/**/*.{js,jsx,ts,tsx}"],
+  presets: [require("nativewind/preset")],
+  darkMode: "media", // auto-follows device setting
+  theme: {
+    extend: {
+      colors: {
+        // ── Light mode (Architectural Serenity) ──────────────────
+        primary: "#515f74",
+        "on-primary": "#ffffff",
+        "primary-container": "#f9f9ff",
+        "on-primary-container": "#65748a",
+        secondary: "#505f76",
+        "on-secondary": "#ffffff",
+        "secondary-container": "#d0e1fb",
+        tertiary: "#4c6451",
+        "on-tertiary": "#ffffff",
+        "tertiary-container": "#ebffec",
+        "tertiary-fixed": "#ceead2",
+        surface: "#f7f9fb",
+        "surface-bright": "#f7f9fb",
+        "surface-dim": "#d8dadc",
+        "surface-container-lowest": "#ffffff",
+        "surface-container-low": "#f2f4f6",
+        "surface-container": "#eceef0",
+        "surface-container-high": "#e6e8ea",
+        "surface-container-highest": "#e0e3e5",
+        "on-surface": "#191c1e",
+        "on-surface-variant": "#444749",
+        "inverse-surface": "#2d3133",
+        "inverse-on-surface": "#eff1f3",
+        "inverse-primary": "#b9c7e0",
+        outline: "#747779",
+        "outline-variant": "#c4c7c9",
+        error: "#ba1a1a",
+        "error-container": "#ffdad6",
+        background: "#f7f9fb",
+        "on-background": "#191c1e",
+      },
+      fontFamily: {
+        sans: ["Inter_400Regular"],
+        medium: ["Inter_500Medium"],
+        semibold: ["Inter_600SemiBold"],
+        bold: ["Inter_700Bold"],
+        black: ["Inter_900Black"],
+      },
+      borderRadius: {
+        DEFAULT: "0.125rem",
+        lg: "0.25rem",
+        xl: "0.5rem",
+        full: "0.75rem",
+        card: "1.5rem",
+      },
+    },
+  },
+  plugins: [],
+};
