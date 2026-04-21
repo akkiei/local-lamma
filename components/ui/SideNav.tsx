@@ -19,7 +19,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "New Chat",
     icon: "add-circle-outline",
     iconActive: "add-circle",
-    route: "/(app)/chat",
+    route: "/(app)/",
   },
   {
     label: "History",
@@ -54,7 +54,7 @@ export default function SideNav(_props: DrawerContentComponentProps) {
         {/* App identity */}
         <View style={styles.header}>
           <Text style={[styles.appName, { color: theme.onSurface }]}>
-            Local Lamma
+            Haven
           </Text>
           <View style={styles.statusRow}>
             <View

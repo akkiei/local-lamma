@@ -13,22 +13,22 @@ export type ChatSession = {
   id: string;
   title: string;
   createdAt: number;
+  updatedAt: number;
   messages: Message[];
+  modelId: string | null; // ← which model was used
+  modelName: string | null; // ← display name
 };
 
 type ChatStore = {
   sessions: ChatSession[];
   activeId: string | null;
-  // Session management
-  createSession: () => string;
+  createSession: (modelId?: string | null, modelName?: string | null) => string;
   setActive: (id: string) => void;
   deleteSession: (id: string) => void;
   updateTitle: (id: string, title: string) => void;
-  // Messages
   addMessage: (sessionId: string, msg: Message) => void;
   appendToken: (sessionId: string, token: string) => void;
   clearMessages: (sessionId: string) => void;
-  // Helpers
   activeSession: () => ChatSession | undefined;
 };
 
@@ -38,13 +38,16 @@ export const useChatStore = create<ChatStore>()(
       sessions: [],
       activeId: null,
 
-      createSession: () => {
+      createSession: (modelId = null, modelName = null) => {
         const id = Date.now().toString();
         const session: ChatSession = {
           id,
           title: "New Chat",
           createdAt: Date.now(),
+          updatedAt: Date.now(),
           messages: [],
+          modelId,
+          modelName,
         };
         set((s) => ({ sessions: [session, ...s.sessions], activeId: id }));
         return id;
@@ -70,7 +73,11 @@ export const useChatStore = create<ChatStore>()(
         set((s) => ({
           sessions: s.sessions.map((session) =>
             session.id === sessionId
-              ? { ...session, messages: [...session.messages, msg] }
+              ? {
+                  ...session,
+                  updatedAt: Date.now(),
+                  messages: [...session.messages, msg],
+                }
               : session,
           ),
         })),
@@ -87,14 +94,16 @@ export const useChatStore = create<ChatStore>()(
                 content: last.content + token,
               };
             }
-            return { ...session, messages: msgs };
+            return { ...session, messages: msgs, updatedAt: Date.now() };
           }),
         })),
 
       clearMessages: (sessionId) =>
         set((s) => ({
           sessions: s.sessions.map((session) =>
-            session.id === sessionId ? { ...session, messages: [] } : session,
+            session.id === sessionId
+              ? { ...session, messages: [], updatedAt: Date.now() }
+              : session,
           ),
         })),
 

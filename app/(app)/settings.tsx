@@ -11,7 +11,8 @@ import { useNavigation, useRouter } from "expo-router";
 import { DrawerNavigationProp } from "@react-navigation/drawer";
 import { useAuth } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import * as FileSystem from "expo-file-system/legacy";
 import { useTheme } from "@/hooks/useTheme";
 import { useModelStore } from "@/store/modelStore";
 import { useInferenceStore } from "@/store/inferenceStore";
@@ -30,8 +31,6 @@ type Category = {
 const CATEGORIES: Category[] = [
   { id: "models", label: "Model Management", icon: "hardware-chip-outline" },
   { id: "generation", label: "Generation Parameters", icon: "options-outline" },
-  { id: "server", label: "Local Server", icon: "server-outline" },
-  { id: "appearance", label: "Appearance", icon: "color-palette-outline" },
 ];
 
 // ── Component ─────────────────────────────────────────────────
@@ -52,6 +51,15 @@ export default function SettingsScreen() {
 
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("models");
+  const [freeMB, setFreeMB] = useState<number | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      // eslint-disable-next-line deprecation/deprecation
+      const free = await FileSystem.getFreeDiskStorageAsync();
+      setFreeMB(Math.round(free / (1024 * 1024)));
+    })();
+  }, []);
 
   const handleLoad = async (modelId: string) => {
     await loadModel(modelId);
@@ -93,18 +101,12 @@ export default function SettingsScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Page title */}
-          <Text style={[styles.pageTitle, { color: theme.onSurface }]}>
+          {/* <Text style={[styles.pageTitle, { color: theme.onSurface }]}>
             Settings
-          </Text>
-          <Text
-            style={[styles.pageSubtitle, { color: theme.onSurfaceVariant }]}
-          >
-            Configure your local environment, manage models, and adjust
-            preferences.
-          </Text>
+          </Text> */}
 
           {/* Sign out */}
-          <TouchableOpacity
+          {/* <TouchableOpacity
             onPress={() => signOut()}
             activeOpacity={0.8}
             style={[
@@ -116,41 +118,14 @@ export default function SettingsScreen() {
             <Text style={[styles.signOutText, { color: theme.error }]}>
               Sign Out
             </Text>
-          </TouchableOpacity>
+          </TouchableOpacity> */}
 
-          {/* Search */}
-          <View
-            style={[
-              styles.searchWrapper,
-              { backgroundColor: theme.surfaceContainerHigh },
-            ]}
+          <Text
+            style={[styles.pageSubtitle, { color: theme.onSurfaceVariant }]}
           >
-            <Ionicons
-              name="search-outline"
-              size={18}
-              color={theme.onSurfaceVariant}
-            />
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search settings..."
-              placeholderTextColor={theme.onSurfaceVariant + "99"}
-              style={[styles.searchInput, { color: theme.onSurface }]}
-            />
-            {search.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setSearch("")}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name="close-circle"
-                  size={18}
-                  color={theme.onSurfaceVariant}
-                />
-              </TouchableOpacity>
-            )}
-          </View>
-
+            Configure your local environment, manage models, and adjust
+            preferences.
+          </Text>
           {/* Categories */}
           {CATEGORIES.map((cat) => {
             const active = activeCategory === cat.id;
@@ -193,13 +168,6 @@ export default function SettingsScreen() {
                     {cat.label}
                   </Text>
                 </View>
-                {active && (
-                  <Ionicons
-                    name="chevron-forward"
-                    size={16}
-                    color={theme.primary}
-                  />
-                )}
               </TouchableOpacity>
             );
           })}
@@ -296,17 +264,13 @@ export default function SettingsScreen() {
                   Total Size
                 </Text>
                 <Text style={[styles.statusValue, { color: theme.onSurface }]}>
-                  {models.length === 0
-                    ? "0 MB"
-                    : (() => {
-                        const total = models.reduce(
-                          (acc, m) => acc + m.sizeMB,
-                          0,
-                        );
-                        return total >= 1024
-                          ? `${(total / 1024).toFixed(1)} GB`
-                          : `${total} MB`;
-                      })()}
+                  {(() => {
+                    const usedMB = models.reduce((acc, m) => acc + m.sizeMB, 0);
+                    const fmt = (mb: number) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+                    const usedLabel = fmt(usedMB);
+                    const freeLabel = freeMB != null ? fmt(freeMB) + " free" : null;
+                    return freeLabel ? `${usedLabel} / ${freeLabel}` : usedLabel;
+                  })()}
                 </Text>
               </View>
               <View
@@ -319,7 +283,7 @@ export default function SettingsScreen() {
                   style={[
                     styles.progressFill,
                     {
-                      width: "30%",
+                      width: `${Math.min((models.reduce((acc, m) => acc + m.sizeMB, 0) / (freeMB ?? 16384)) * 100, 100)}%`,
                       backgroundColor: theme.secondary,
                       opacity: 0.7,
                     },

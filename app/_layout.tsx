@@ -13,6 +13,7 @@ import {
 import * as SplashScreen from "expo-splash-screen";
 import { useModelStore } from "@/store/modelStore";
 import { useDownloadStore } from "@/store/downloadStore";
+import { autoLoadLastModel } from "@/lib/inference";
 import "../global.css";
 
 SplashScreen.preventAutoHideAsync();
@@ -28,7 +29,6 @@ const tokenCache = {
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
-// ── Auth gate — runs inside ClerkProvider ─────────────────────
 function AuthGate() {
   const { isSignedIn, isLoaded } = useAuth();
   const router = useRouter();
@@ -38,26 +38,23 @@ function AuthGate() {
 
   useEffect(() => {
     clearStale();
-    reconcileWithDisk();
+    reconcileWithDisk().then(() => {
+      // Auto-load last model after disk reconciliation confirms file exists
+      autoLoadLastModel();
+    });
   }, []);
 
   useEffect(() => {
     if (!isLoaded) return;
-
     const inAuth = segments[0] === "(auth)";
     const inApp = segments[0] === "(app)";
-
-    if (isSignedIn && !inApp) {
-      router.replace("/(app)");
-    } else if (!isSignedIn && !inAuth) {
-      router.replace("/(auth)/login");
-    }
+    if (isSignedIn && !inApp) router.replace("/(app)");
+    if (!isSignedIn && !inAuth) router.replace("/(auth)/login");
   }, [isLoaded, isSignedIn, segments]);
 
   return null;
 }
 
-// ── Root layout ───────────────────────────────────────────────
 export default function RootLayout() {
   const [loaded] = useFonts({
     Inter_400Regular,

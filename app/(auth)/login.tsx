@@ -4,6 +4,7 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSSO } from "@clerk/clerk-expo";
 import * as WebBrowser from "expo-web-browser";
+import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useEffect } from "react";
 import { useAuth } from "@clerk/clerk-expo";
@@ -93,7 +94,7 @@ export default function LoginScreen() {
               color: theme.onSurface,
             }}
           >
-            Local Lamma
+            Haven
           </Text>
           <Text
             style={{
@@ -106,8 +107,8 @@ export default function LoginScreen() {
             }}
           >
             {isDark
-              ? "Enter the silence.\nAuthenticate to continue."
-              : "Run AI models locally.\nNo cloud, no compromise."}
+              ? "Safe,private,local, Always."
+              : "Nothing leaves your device\nEver."}
           </Text>
         </View>
 
@@ -134,24 +135,24 @@ export default function LoginScreen() {
                 marginBottom: 4,
               }}
             >
-              Access Gateway
+              Sign in to continue
             </Text>
 
             <SSOButton
               label="Continue with Google"
-              icon={<GoogleIcon />}
+              icon={<Ionicons name="logo-google" size={20} color="#4285F4" />}
               theme={theme}
               onPress={handleGoogle}
             />
 
             <SSOButton
               label="Continue with Apple"
-              icon={<AppleIcon color={theme.onSurface} />}
+              icon={<Ionicons name="logo-apple" size={20} color={theme.onSurface} />}
               theme={theme}
               onPress={handleApple}
             />
 
-            {isDark && (
+            {/* {isDark && (
               <LinearGradient
                 colors={[theme.primary, theme.primaryContainer]}
                 start={{ x: 0, y: 0 }}
@@ -178,7 +179,7 @@ export default function LoginScreen() {
                   </Text>
                 </TouchableOpacity>
               </LinearGradient>
-            )}
+            )} */}
 
             <View
               style={{
@@ -203,7 +204,7 @@ export default function LoginScreen() {
                   opacity: 0.6,
                 }}
               >
-                Secure E2E Encryption
+                Secure fast and reliable
               </Text>
             </View>
           </View>
@@ -257,42 +258,3 @@ function SSOButton({
   );
 }
 
-function GoogleIcon() {
-  return (
-    <View
-      style={{
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        backgroundColor: "#4285F4",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <Text
-        style={{ color: "#fff", fontSize: 11, fontFamily: "Inter_700Bold" }}
-      >
-        G
-      </Text>
-    </View>
-  );
-}
-
-function AppleIcon({ color }: { color: string }) {
-  return (
-    <View
-      style={{
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        backgroundColor: color,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <Text
-        style={{ color: color === "#ffffff" ? "#000" : "#fff", fontSize: 13 }}
-      ></Text>
-    </View>
-  );
-}

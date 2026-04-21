@@ -6,46 +6,72 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
+  Keyboard,
+  Pressable,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation, useRouter } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { DrawerNavigationProp } from "@react-navigation/drawer";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, useRef, useEffect } from "react";
 import Markdown from "react-native-markdown-display";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useTheme } from "@/hooks/useTheme";
 import { useChat } from "@/hooks/useChat";
-import { useModelLoader } from "@/hooks/useModelLoader";
 import { useChatStore } from "@/store/chatStore";
+import { useModelStore } from "@/store/modelStore";
+import { useInferenceStore } from "@/store/inferenceStore";
+import ModelPickerSheet, {
+  ModelPickerSheetRef,
+} from "@/components/models/ModelPickerSheet";
+import ModelStatusPill from "@/components/models/ModelStatusPill";
+import { useLocalSearchParams } from "expo-router";
 
 export default function ChatScreen() {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const navigation = useNavigation<DrawerNavigationProp<any>>();
-  const router = useRouter();
   const { createSession, activeId } = useChatStore();
+  const { models, activeModelId } = useModelStore();
+  const { isLoaded, error, modelId: loadedModelId } = useInferenceStore();
   const [input, setInput] = useState("");
   const listRef = useRef<FlatList>(null);
+  const sheetRef = useRef<ModelPickerSheetRef>(null);
+  const { prefill } = useLocalSearchParams<{ prefill?: string }>();
 
-  // Create session if none active
+  // Create session on mount if none active
   useEffect(() => {
-    if (!activeId) createSession();
+    if (!activeId) {
+      const model = models.find((m) => m.id === activeModelId);
+      createSession(activeModelId ?? null, model?.name ?? null);
+    }
   }, []);
 
   const sessionId = activeId ?? "";
-  const { messages, send, stop, isGenerating, isLoaded } = useChat(sessionId);
-  const { isLoading, error, activeModel, load, unload, loadedModelId } =
-    useModelLoader();
+  const {
+    messages,
+    send,
+    stop,
+    isGenerating,
+    isLoaded: chatReady,
+  } = useChat(sessionId);
 
-  // Scroll to bottom on new message
+  useEffect(() => {
+    if (!prefill || !activeId) return;
+    // Wait for model to be ready then auto-send
+    if (chatReady) {
+      send(prefill);
+    }
+  }, [prefill, activeId, chatReady]);
+
+  // Auto scroll on new content
   useEffect(() => {
     if (messages.length > 0) {
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
     }
-  }, [messages.length, messages[messages.length - 1]?.content]);
+  }, [messages.length, messages[messages.length - 1]?.content?.length]);
 
   const handleSend = async () => {
-    if (!input.trim() || !isLoaded || isGenerating) return;
+    if (!input.trim() || !chatReady || isGenerating) return;
     const text = input.trim();
     setInput("");
     await send(text);
@@ -74,15 +100,20 @@ export default function ChatScreen() {
       fontSize: 13,
       color: theme.onSurface,
     },
-    fence: {
-      backgroundColor: theme.surfaceContainerHighest,
-      borderRadius: 8,
-      padding: 12,
-    },
   };
+
+  const INTERRUPTED_SENTINEL = "\0INTERRUPTED";
 
   const renderMessage = ({ item }: { item: (typeof messages)[0] }) => {
     const isUser = item.role === "user";
+    const isEmpty =
+      item.role === "assistant" && item.content === "" && isGenerating;
+    const wasInterrupted =
+      !isUser && item.content.endsWith(INTERRUPTED_SENTINEL);
+    const displayContent = wasInterrupted
+      ? item.content.slice(0, -INTERRUPTED_SENTINEL.length)
+      : item.content;
+
     return (
       <View
         style={{
@@ -92,7 +123,6 @@ export default function ChatScreen() {
           paddingHorizontal: 16,
         }}
       >
-        {/* Assistant avatar */}
         {!isUser && (
           <View
             style={{
@@ -131,18 +161,7 @@ export default function ChatScreen() {
             elevation: 1,
           }}
         >
-          {isUser ? (
-            <Text
-              style={{
-                fontFamily: "Inter_400Regular",
-                fontSize: 15,
-                lineHeight: 22,
-                color: theme.onPrimary,
-              }}
-            >
-              {item.content}
-            </Text>
-          ) : item.content === "" && isGenerating ? (
+          {isEmpty ? (
             // Typing indicator
             <View style={{ flexDirection: "row", gap: 4, padding: 4 }}>
               {[0, 1, 2].map((i) => (
@@ -158,8 +177,53 @@ export default function ChatScreen() {
                 />
               ))}
             </View>
+          ) : isUser ? (
+            <Text
+              style={{
+                fontFamily: "Inter_400Regular",
+                fontSize: 15,
+                lineHeight: 22,
+                color: theme.onPrimary,
+              }}
+            >
+              {item.content}
+            </Text>
           ) : (
-            <Markdown style={markdownStyles}>{item.content}</Markdown>
+            <>
+              <Markdown style={markdownStyles}>{displayContent}</Markdown>
+              {wasInterrupted && (
+                <View
+                  style={{
+                    marginTop: 8,
+                    paddingTop: 8,
+                    borderTopWidth: 1,
+                    borderTopColor: theme.outlineVariant + "40",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                  }}
+                >
+                  <Ionicons
+                    name="stop-circle-outline"
+                    size={12}
+                    color={theme.onSurfaceVariant}
+                    style={{ opacity: 0.6 }}
+                  />
+                  <Text
+                    style={{
+                      fontFamily: "Inter_400Regular",
+                      fontSize: 12,
+                      fontStyle: "italic",
+                      color: theme.onSurfaceVariant,
+                      opacity: 0.7,
+                      letterSpacing: 0.1,
+                    }}
+                  >
+                    Interrupted by user
+                  </Text>
+                </View>
+              )}
+            </>
           )}
         </View>
       </View>
@@ -167,48 +231,42 @@ export default function ChatScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.surface }}>
-      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        {/* Header */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: 16,
-            paddingVertical: 12,
-            backgroundColor: theme.surface,
-          }}
-        >
-          <TouchableOpacity
-            onPress={() => navigation.openDrawer()}
-            activeOpacity={0.7}
-            style={{ padding: 4 }}
-          >
-            <Ionicons name="menu-outline" size={24} color={theme.onSurface} />
-          </TouchableOpacity>
-
-          {/* Model status pill */}
-          <TouchableOpacity
-            onPress={() =>
-              isLoaded ? unload() : router.push("/(app)/models" as any)
-            }
-            activeOpacity={0.8}
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: theme.surface }}>
+        <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+          {/* Header */}
+          <View
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 6,
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: 20,
-              backgroundColor: isLoaded
-                ? theme.tertiary + "22"
-                : theme.surfaceContainerHigh,
+              justifyContent: "space-between",
+              paddingHorizontal: 16,
+              paddingVertical: 12,
             }}
           >
-            {isLoading ? (
-              <ActivityIndicator size="small" color={theme.primary} />
-            ) : (
+            <TouchableOpacity
+              onPress={() => navigation.openDrawer()}
+              activeOpacity={0.7}
+              style={{ padding: 4 }}
+            >
+              <Ionicons name="menu-outline" size={24} color={theme.onSurface} />
+            </TouchableOpacity>
+
+            {/* Model status pill — opens picker */}
+            {/* Replace ModelStatusPill with this in chat header */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 20,
+                backgroundColor: isLoaded
+                  ? theme.tertiary + "1A"
+                  : theme.surfaceContainerHigh,
+              }}
+            >
               <View
                 style={{
                   width: 7,
@@ -219,272 +277,219 @@ export default function ChatScreen() {
                     : theme.outlineVariant,
                 }}
               />
-            )}
-            <Text
-              style={{
-                fontFamily: "Inter_600SemiBold",
-                fontSize: 12,
-                color: isLoaded ? theme.tertiary : theme.onSurfaceVariant,
-              }}
-            >
-              {isLoading
-                ? "Loading..."
-                : isLoaded
-                  ? (activeModel?.name ?? "Model active")
-                  : "No model loaded"}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => createSession()}
-            activeOpacity={0.7}
-            style={{ padding: 4 }}
-          >
-            <Ionicons name="add-outline" size={24} color={theme.onSurface} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Model error */}
-        {error && (
-          <View
-            style={{
-              marginHorizontal: 16,
-              marginBottom: 8,
-              padding: 12,
-              borderRadius: 10,
-              backgroundColor: theme.error + "1A",
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            <Ionicons
-              name="alert-circle-outline"
-              size={16}
-              color={theme.error}
-            />
-            <Text
-              style={{
-                flex: 1,
-                fontFamily: "Inter_400Regular",
-                fontSize: 13,
-                color: theme.error,
-              }}
-            >
-              {error}
-            </Text>
-          </View>
-        )}
-
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          keyboardVerticalOffset={0}
-        >
-          {/* Messages */}
-          {messages.length === 0 ? (
-            // Empty state
-            <View
-              style={{
-                flex: 1,
-                alignItems: "center",
-                justifyContent: "center",
-                paddingHorizontal: 32,
-                gap: 12,
-              }}
-            >
-              <View
-                style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: 28,
-                  backgroundColor: theme.primaryContainer,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Ionicons
-                  name="chatbubble-ellipses-outline"
-                  size={28}
-                  color={theme.primary}
-                />
-              </View>
               <Text
                 style={{
-                  fontFamily: "Inter_700Bold",
-                  fontSize: 20,
-                  color: theme.onSurface,
-                  letterSpacing: -0.4,
-                  textAlign: "center",
+                  fontFamily: "Inter_600SemiBold",
+                  fontSize: 12,
+                  color: isLoaded ? theme.tertiary : theme.onSurfaceVariant,
+                  maxWidth: 160,
                 }}
-              >
-                {isLoaded ? "Start chatting" : "Load a model first"}
-              </Text>
-              <Text
-                style={{
-                  fontFamily: "Inter_400Regular",
-                  fontSize: 15,
-                  color: theme.onSurfaceVariant,
-                  textAlign: "center",
-                  lineHeight: 22,
-                }}
+                numberOfLines={1}
               >
                 {isLoaded
-                  ? "Your conversation runs fully on-device. No data leaves your phone."
-                  : "Go to Model Hub to download and load a GGUF model."}
+                  ? (models.find((m) => m.id === loadedModelId)?.name ??
+                    "Model active")
+                  : "No model"}
               </Text>
-              {!isLoaded && (
-                <TouchableOpacity
-                  onPress={() => router.push("/(app)/models" as any)}
-                  activeOpacity={0.85}
-                  style={{
-                    marginTop: 8,
-                    paddingHorizontal: 24,
-                    paddingVertical: 12,
-                    borderRadius: 12,
-                    backgroundColor: theme.primary,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: "Inter_600SemiBold",
-                      fontSize: 15,
-                      color: theme.onPrimary,
-                    }}
-                  >
-                    Open Model Hub
-                  </Text>
-                </TouchableOpacity>
-              )}
             </View>
-          ) : (
-            <FlatList
-              ref={listRef}
-              data={messages}
-              keyExtractor={(item) => item.id}
-              renderItem={renderMessage}
-              contentContainerStyle={{ paddingTop: 16, paddingBottom: 8 }}
-              showsVerticalScrollIndicator={false}
-              onContentSizeChange={() =>
-                listRef.current?.scrollToEnd({ animated: true })
-              }
-            />
-          )}
-
-          {/* Input bar */}
-          <View
-            style={{
-              paddingHorizontal: 16,
-              paddingBottom: 24,
-              paddingTop: 8,
-              backgroundColor: theme.surface,
-            }}
-          >
-            <View
-              style={{
-                borderRadius: 16,
-                padding: 12,
-                backgroundColor: theme.surfaceContainerHigh,
-                shadowColor: theme.onSurface,
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.03,
-                shadowRadius: 8,
-                elevation: 1,
-              }}
+            <TouchableOpacity
+              onPress={() => router.push("/(app)")}
+              activeOpacity={0.7}
+              style={{ padding: 4 }}
             >
-              <TextInput
-                value={input}
-                onChangeText={setInput}
-                placeholder={
-                  isLoaded
-                    ? "Ask anything..."
-                    : "Load a model to start chatting..."
-                }
-                placeholderTextColor={theme.onSurfaceVariant + "99"}
-                multiline
-                editable={isLoaded && !isGenerating}
-                style={{
-                  fontFamily: "Inter_400Regular",
-                  fontSize: 16,
-                  lineHeight: 24,
-                  minHeight: 48,
-                  maxHeight: 120,
-                  paddingHorizontal: 4,
-                  color: theme.onSurface,
-                }}
-              />
+              <Ionicons name="add-outline" size={24} color={theme.onSurface} />
+            </TouchableOpacity>
+          </View>
 
-              <View
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          >
+            {/* Messages */}
+            {messages.length === 0 ? (
+              <Pressable
+                onPress={Keyboard.dismiss}
                 style={{
-                  flexDirection: "row",
+                  flex: 1,
                   alignItems: "center",
-                  justifyContent: "flex-end",
-                  marginTop: 8,
+                  justifyContent: "center",
+                  paddingHorizontal: 32,
+                  gap: 12,
                 }}
               >
-                {/* Stop button while generating */}
-                {isGenerating ? (
-                  <TouchableOpacity
-                    onPress={stop}
-                    activeOpacity={0.8}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6,
-                      paddingHorizontal: 16,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: theme.error + "1A",
-                    }}
-                  >
-                    <Ionicons
-                      name="stop-circle-outline"
-                      size={16}
-                      color={theme.error}
-                    />
-                    <Text
+                <View
+                  style={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 28,
+                    backgroundColor: theme.primaryContainer,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Ionicons
+                    name="chatbubble-ellipses-outline"
+                    size={28}
+                    color={theme.primary}
+                  />
+                </View>
+                <Text
+                  style={{
+                    fontFamily: "Inter_700Bold",
+                    fontSize: 20,
+                    color: theme.onSurface,
+                    textAlign: "center",
+                    letterSpacing: -0.4,
+                  }}
+                >
+                  {chatReady ? "Start chatting" : "No model loaded"}
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: "Inter_400Regular",
+                    fontSize: 15,
+                    color: theme.onSurfaceVariant,
+                    textAlign: "center",
+                    lineHeight: 22,
+                  }}
+                >
+                  {chatReady
+                    ? "Fully on-device. No data leaves your phone."
+                    : "Tap the model pill above to select and load a model."}
+                </Text>
+              </Pressable>
+            ) : (
+              <FlatList
+                ref={listRef}
+                data={messages}
+                keyExtractor={(item) => item.id}
+                renderItem={renderMessage}
+                contentContainerStyle={{ paddingTop: 16, paddingBottom: 8 }}
+                showsVerticalScrollIndicator={false}
+                keyboardDismissMode="on-drag"
+                keyboardShouldPersistTaps="handled"
+                onContentSizeChange={() =>
+                  listRef.current?.scrollToEnd({ animated: true })
+                }
+              />
+            )}
+
+            {/* Input */}
+            <View
+              style={{
+                paddingHorizontal: 16,
+                paddingBottom: 8,
+                paddingTop: 8,
+                backgroundColor: theme.surface,
+              }}
+            >
+              <View
+                style={{
+                  borderRadius: 16,
+                  padding: 12,
+                  backgroundColor: theme.surfaceContainerHigh,
+                  shadowColor: theme.onSurface,
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.03,
+                  shadowRadius: 8,
+                  elevation: 1,
+                  marginBottom: 4,
+                }}
+              >
+                <TextInput
+                  value={input}
+                  onChangeText={setInput}
+                  placeholder={
+                    chatReady ? "Ask anything..." : "Load a model to start..."
+                  }
+                  placeholderTextColor={theme.onSurfaceVariant + "99"}
+                  multiline
+                  editable={chatReady && !isGenerating}
+                  style={{
+                    fontFamily: "Inter_400Regular",
+                    fontSize: 16,
+                    lineHeight: 24,
+                    minHeight: 48,
+                    maxHeight: 120,
+                    paddingHorizontal: 4,
+                    color: theme.onSurface,
+                  }}
+                />
+
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "flex-end",
+                    marginTop: 8,
+                  }}
+                >
+                  {isGenerating ? (
+                    <TouchableOpacity
+                      onPress={stop}
+                      activeOpacity={0.8}
                       style={{
-                        fontFamily: "Inter_600SemiBold",
-                        fontSize: 13,
-                        color: theme.error,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        paddingHorizontal: 16,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        backgroundColor: theme.error + "1A",
                       }}
                     >
-                      Stop
-                    </Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    onPress={handleSend}
-                    activeOpacity={0.85}
-                    disabled={!isLoaded || !input.trim()}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor:
-                        isLoaded && input.trim()
-                          ? theme.primary
-                          : theme.surfaceContainerHighest,
-                    }}
-                  >
-                    <Ionicons
-                      name="arrow-up"
-                      size={18}
-                      color={
-                        isLoaded && input.trim()
-                          ? theme.onPrimary
-                          : theme.onSurfaceVariant
-                      }
-                    />
-                  </TouchableOpacity>
-                )}
+                      <Ionicons
+                        name="stop-circle-outline"
+                        size={16}
+                        color={theme.error}
+                      />
+                      <Text
+                        style={{
+                          fontFamily: "Inter_600SemiBold",
+                          fontSize: 13,
+                          color: theme.error,
+                        }}
+                      >
+                        Stop
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={handleSend}
+                      activeOpacity={0.85}
+                      disabled={!chatReady || !input.trim()}
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 10,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor:
+                          chatReady && input.trim()
+                            ? theme.primary
+                            : theme.surfaceContainerHighest,
+                      }}
+                    >
+                      <Ionicons
+                        name="arrow-up"
+                        size={18}
+                        color={
+                          chatReady && input.trim()
+                            ? theme.onPrimary
+                            : theme.onSurfaceVariant
+                        }
+                      />
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+
+        {/* Model picker sheet */}
+        <ModelPickerSheet ref={sheetRef} />
+      </View>
+    </GestureHandlerRootView>
   );
 }
