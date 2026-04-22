@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "LocalLLMApp",
-    "slug": "LocalLLMApp",
+    "name": "Haven",
+    "slug": "haven",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -26,7 +26,8 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.akkiei.LocalLLMApp"
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -3,13 +3,11 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  TextInput,
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, useRouter } from "expo-router";
 import { DrawerNavigationProp } from "@react-navigation/drawer";
-import { useAuth } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, useEffect } from "react";
 import * as FileSystem from "expo-file-system/legacy";
@@ -36,7 +34,6 @@ const CATEGORIES: Category[] = [
 // ── Component ─────────────────────────────────────────────────
 export default function SettingsScreen() {
   const { theme } = useTheme();
-  const { signOut } = useAuth();
   const navigation = useNavigation<DrawerNavigationProp<any>>();
   const router = useRouter();
 
@@ -49,7 +46,6 @@ export default function SettingsScreen() {
     error,
   } = useInferenceStore();
 
-  const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("models");
   const [freeMB, setFreeMB] = useState<number | null>(null);
 
@@ -772,6 +768,44 @@ export default function SettingsScreen() {
               </Text>
             </View>
           )}
+
+          {/* Privacy Policy link */}
+          <TouchableOpacity
+            onPress={() => router.push("/(app)/privacy" as any)}
+            activeOpacity={0.7}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingVertical: 16,
+              paddingHorizontal: 4,
+              marginTop: 8,
+              borderTopWidth: 1,
+              borderTopColor: theme.outlineVariant + "33",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={18}
+                color={theme.onSurfaceVariant}
+              />
+              <Text
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 14,
+                  color: theme.onSurfaceVariant,
+                }}
+              >
+                Privacy Policy
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color={theme.outlineVariant}
+            />
+          </TouchableOpacity>
         </ScrollView>
       </SafeAreaView>
     </View>

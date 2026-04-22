@@ -22,12 +22,15 @@ export type HFModelFile = {
   lfs?: { size: number; oid: string; pointerSize: number };
 };
 
+export type ModelCapability = "vision" | "code" | "math";
+
 export type HFModel = {
   id: string;
   modelId: string;
   downloads: number;
   likes: number;
   tags: string[];
+  pipeline_tag?: string;
   lastModified: string;
 };
 
@@ -52,6 +55,7 @@ export type MobileModel = {
   lastModified: string;
   files: GGUFFile[];
   smallestFileMB: number;
+  capabilities: ModelCapability[];
 };
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -94,6 +98,47 @@ function isRecommendedForMobile(file: HFModelFile): boolean {
   const quant = extractQuantization(file.rfilename);
   const mb = getFileSize(file) / (1024 * 1024);
   return RECOMMENDED_QUANTS.includes(quant) && mb <= 4 * 1024;
+}
+
+function detectCapabilities(
+  model: HFModel,
+  siblings: HFModelFile[],
+): ModelCapability[] {
+  const caps: ModelCapability[] = [];
+  const id = model.modelId.toLowerCase();
+  const tags = (model.tags ?? []).map((t) => t.toLowerCase());
+  const pipeline = (model.pipeline_tag ?? "").toLowerCase();
+
+  const hasProjector = siblings.some((f) =>
+    f.rfilename.toLowerCase().includes("mmproj"),
+  );
+  if (
+    hasProjector ||
+    pipeline === "image-text-to-text" ||
+    tags.some((t) =>
+      ["multimodal", "vision", "image-text-to-text", "llava", "vlm"].includes(t),
+    ) ||
+    ["llava", "moondream", "qwen2-vl", "internvl", "phi-3.5-vision"].some((v) =>
+      id.includes(v),
+    )
+  ) {
+    caps.push("vision");
+  }
+
+  if (
+    tags.some((t) => ["code", "coding"].includes(t)) ||
+    ["codellama", "starcoder", "deepseek-coder", "codestral", "-code"].some(
+      (c) => id.includes(c),
+    )
+  ) {
+    caps.push("code");
+  }
+
+  if (tags.includes("math") || ["math", "mathstral"].some((m) => id.includes(m))) {
+    caps.push("math");
+  }
+
+  return caps;
 }
 
 // ── Batch helper — avoids rate limiting ──────────────────────
@@ -189,13 +234,41 @@ export async function fetchMobileCompatibleModels(
   const models = await searchMobileModels(query ?? "", 20);
   if (models.length === 0) return [];
 
-  // Batch 5 at a time with 300ms delay to avoid rate limit
   const results = await batchRequests(
     models,
     async (model) => {
-      const files = await getModelFiles(model.modelId);
+      const res = await fetch(
+        `${HF_API}/models/${model.modelId}?blobs=true`,
+        { headers: { Accept: "application/json" } },
+      );
+      if (!res.ok) throw new Error(`Failed to fetch ${model.modelId}`);
+      const detail: HFModelDetail = await res.json();
+      const siblings = detail.siblings ?? [];
+
+      const files = siblings
+        .filter(isMobileCompatible)
+        .map((file) => {
+          const bytes = getFileSize(file);
+          const mb = bytes / (1024 * 1024);
+          const quant = extractQuantization(file.rfilename);
+          return {
+            filename: file.rfilename,
+            sizeMB: Math.round(mb),
+            sizeLabel: formatSizeMB(mb),
+            quantization: quant,
+            downloadUrl: `https://huggingface.co/${model.modelId}/resolve/main/${file.rfilename}`,
+            isMobileRecommended: isRecommendedForMobile(file),
+          };
+        })
+        .sort((a, b) => {
+          if (a.isMobileRecommended && !b.isMobileRecommended) return -1;
+          if (!a.isMobileRecommended && b.isMobileRecommended) return 1;
+          return a.sizeMB - b.sizeMB;
+        });
+
       const smallestFileMB =
         files.length > 0 ? Math.min(...files.map((f) => f.sizeMB)) : Infinity;
+
       return {
         id: model.modelId,
         name: model.modelId.split("/").pop() ?? model.modelId,
@@ -204,10 +277,11 @@ export async function fetchMobileCompatibleModels(
         lastModified: model.lastModified,
         files,
         smallestFileMB,
+        capabilities: detectCapabilities(detail, siblings),
       } as MobileModel;
     },
-    5, // batch size
-    300, // ms between batches
+    5,
+    300,
   );
 
   return results

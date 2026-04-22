@@ -3,6 +3,7 @@ import {
   Text,
   TextInput,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
@@ -15,8 +16,26 @@ import { useState } from "react";
 import { useTheme } from "@/hooks/useTheme";
 import { useHFModels } from "@/hooks/useHFModels";
 import { useModelDownload } from "@/hooks/useModelDownload";
-import { MobileModel, GGUFFile } from "@/lib/hf";
+import { MobileModel, GGUFFile, ModelCapability } from "@/lib/hf";
 import DownloadButton from "@/components/models/DownloadButton";
+
+type FilterOption = "all" | ModelCapability;
+
+const FILTERS: { id: FilterOption; label: string; icon: string }[] = [
+  { id: "all", label: "All", icon: "apps-outline" },
+  { id: "vision", label: "Vision", icon: "eye-outline" },
+  { id: "code", label: "Code", icon: "code-slash-outline" },
+  { id: "math", label: "Math", icon: "calculator-outline" },
+];
+
+const CAPABILITY_CONFIG: Record<
+  ModelCapability,
+  { label: string; icon: string; color: string }
+> = {
+  vision: { label: "Vision", icon: "eye-outline", color: "#7dd3fc" },
+  code: { label: "Code", icon: "code-slash-outline", color: "#86efac" },
+  math: { label: "Math", icon: "calculator-outline", color: "#fcd34d" },
+};
 
 export default function ModelsScreen() {
   const { theme } = useTheme();
@@ -25,6 +44,12 @@ export default function ModelsScreen() {
   const { startDownload, cancel, getDownloadEntry, isDownloaded } =
     useModelDownload();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [activeFilter, setActiveFilter] = useState<FilterOption>("all");
+
+  const filteredModels =
+    activeFilter === "all"
+      ? models
+      : models.filter((m) => m.capabilities.includes(activeFilter));
 
   const renderFile = (file: GGUFFile, model: MobileModel) => {
     const entry = getDownloadEntry(file.filename);
@@ -248,6 +273,54 @@ export default function ModelsScreen() {
                 )}
               </View>
 
+              {/* Capability pills */}
+              {item.capabilities.length > 0 && (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    gap: 6,
+                    marginTop: 6,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  {item.capabilities.map((cap) => {
+                    const cfg = CAPABILITY_CONFIG[cap];
+                    return (
+                      <View
+                        key={cap}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 3,
+                          paddingHorizontal: 7,
+                          paddingVertical: 3,
+                          borderRadius: 6,
+                          backgroundColor: cfg.color + "22",
+                          borderWidth: 1,
+                          borderColor: cfg.color + "55",
+                        }}
+                      >
+                        <Ionicons
+                          name={cfg.icon as any}
+                          size={10}
+                          color={cfg.color}
+                        />
+                        <Text
+                          style={{
+                            fontFamily: "Inter_600SemiBold",
+                            fontSize: 10,
+                            color: cfg.color,
+                            letterSpacing: 0.3,
+                          }}
+                        >
+                          {cfg.label}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
               {/* Smallest file size hint */}
               <Text
                 style={{
@@ -385,6 +458,59 @@ export default function ModelsScreen() {
           </View>
         </View>
 
+        {/* Filter chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            gap: 8,
+            marginBottom: 12,
+            height: 32,
+          }}
+        >
+          {FILTERS.map((f) => {
+            const active = activeFilter === f.id;
+            return (
+              <TouchableOpacity
+                key={f.id}
+                onPress={() => setActiveFilter(f.id)}
+                activeOpacity={0.75}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 20,
+                  backgroundColor: active
+                    ? theme.primary + "1A"
+                    : theme.surfaceContainerHigh,
+                  borderWidth: 1,
+                  borderColor: active ? theme.primary + "60" : "transparent",
+                }}
+              >
+                <Ionicons
+                  name={f.icon as any}
+                  size={14}
+                  color={active ? theme.primary : theme.onSurfaceVariant}
+                />
+                <Text
+                  style={{
+                    fontFamily: active
+                      ? "Inter_600SemiBold"
+                      : "Inter_400Regular",
+                    fontSize: 13,
+                    color: active ? theme.primary : theme.onSurfaceVariant,
+                  }}
+                >
+                  {f.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
         {/* Mobile compatibility note */}
         <View
           style={{
@@ -503,7 +629,7 @@ export default function ModelsScreen() {
         {/* List */}
         {!loading && !error && (
           <FlatList
-            data={models}
+            data={filteredModels}
             keyExtractor={(item) => item.id}
             renderItem={renderModel}
             contentContainerStyle={{
@@ -539,9 +665,11 @@ export default function ModelsScreen() {
                     textAlign: "center",
                   }}
                 >
-                  {query
-                    ? `No models found for "${query}"`
-                    : "No models available"}
+                  {activeFilter !== "all"
+                    ? `No ${activeFilter} models found`
+                    : query
+                      ? `No models found for "${query}"`
+                      : "No models available"}
                 </Text>
               </View>
             }
